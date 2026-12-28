@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyCast – Live Weather Forecast</title>
+  <meta name="description" content="SkyCast: search any city and get live weather, a 5-day forecast, humidity, wind speed, sunrise and sunset." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9B%85%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+          colors: {
+            sky: {
+              50: '#f0f9ff', 100: '#e0f2fe', 200: '#bae6fd', 300: '#7dd3fc', 400: '#38bdf8',
+              500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1', 800: '#075985', 900: '#0c4a6e'
+            },
+            brand: { DEFAULT: '#2563eb', dark: '#1e3a8a', light: '#60a5fa', sun: '#fde68a' }
+          },
+          boxShadow: { glass: '0 10px 40px -10px rgba(15, 23, 42, 0.45)' }
+        }
+      }
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Poppins', sans-serif; }
+    .app-bg {
+      min-height: 100vh;
+      background-color: #2563eb;
+      background-image: linear-gradient(160deg, #0ea5e9 0%, #2563eb 45%, #1e3a8a 100%);
+      background-attachment: fixed;
+      color: #fff;
+    }
+    .app-bg.night {
+      background-color: #1e1b4b;
+      background-image: linear-gradient(160deg, #1e3a8a 0%, #1e1b4b 55%, #0f172a 100%);
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 40px -10px rgba(15, 23, 42, 0.45);
+    }
+    .fade-in { animation: fadeIn .5s ease both; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    .shimmer {
+      background: linear-gradient(90deg, rgba(255,255,255,.10) 25%, rgba(255,255,255,.26) 50%, rgba(255,255,255,.10) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    .float { animation: float 5s ease-in-out infinite; }
+    @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    :focus-visible { outline: 3px solid #fde68a; outline-offset: 2px; }
+    select option { color: #0f172a; }
+    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .fade-in, .float, .shimmer { animation: none !important; }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased">
+<div id="appBg" class="app-bg flex min-h-screen flex-col">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-40 border-b border-white/15 bg-blue-900/30 backdrop-blur-lg">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+      <button type="button" data-go="home" class="flex items-center gap-2 text-left" aria-label="SkyCast home">
+        <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 text-2xl">⛅</span>
+        <span class="text-xl font-bold tracking-tight">Sky<span class="text-brand-sun">Cast</span></span>
+      </button>
+
+      <nav class="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+        <button type="button" data-go="home" class="nav-btn rounded-full px-4 py-2 text-sm font-medium text-sky-50 transition hover:bg-white/15">Home</button>
+        <button type="button" data-go="weather" class="nav-btn rounded-full px-4 py-2 text-sm font-medium text-sky-50 transition hover:bg-white/15">Live Weather</button>
+        <button type="button" data-go="alerts" class="nav-btn rounded-full px-4 py-2 text-sm font-medium text-sky-50 transition hover:bg-white/15">Weather Alerts</button>
+        <button type="button" data-go="about" class="nav-btn rounded-full px-4 py-2 text-sm font-medium text-sky-50 transition hover:bg-white/15">About Us</button>
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <button id="unitBtn" type="button" class="flex items-center rounded-full bg-white/15 p-1 text-xs font-semibold" aria-label="Toggle temperature units between Celsius and Fahrenheit">
+          <span id="uC" class="rounded-full px-3 py-1.5 transition">°C</span>
+          <span id="uF" class="rounded-full px-3 py-1.5 transition">°F</span>
+        </button>
+        <button id="menuBtn" type="button" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 md:hidden" aria-label="Open menu" aria-expanded="false">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav id="mobileNav" class="hidden border-t border-white/15 px-4 pb-4 pt-2 md:hidden" aria-label="Mobile navigation">
+      <div class="grid gap-1">
+        <button type="button" data-go="home" class="nav-btn rounded-2xl px-4 py-3 text-left text-sm font-medium hover:bg-white/15">🏠 Home</button>
+        <button type="button" data-go="weather" class="nav-btn rounded-2xl px-4 py-3 text-left text-sm font-medium hover:bg-white/15">🌦️ Live Weather</button>
+        <button type="button" data-go="alerts" class="nav-btn rounded-2xl px-4 py-3 text-left text-sm font-medium hover:bg-white/15">🔔 Weather Alerts</button>
+        <button type="button" data-go="about" class="nav-btn rounded-2xl px-4 py-3 text-left text-sm font-medium hover:bg-white/15">ℹ️ About Us</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+
+    <!-- ========== 1. HOME / HERO ========== -->
+    <section id="view-home" class="view fade-in" aria-labelledby="heroTitle">
+      <div class="grid items-center gap-10 lg:grid-cols-2">
+        <div>
+          <span class="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-medium text-sky-50">
+            <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-300"></span> Live data powered by Open-Meteo
+          </span>
+          <h1 id="heroTitle" class="mt-5 text-4xl font-extrabold leading-tight sm:text-5xl lg:text-6xl">
+            Know the sky <br class="hidden sm:block" />before you <span class="text-brand-sun">step out.</span>
+          </h1>
+          <p class="mt-5 max-w-xl text-base text-sky-100 sm:text-lg">
+            Search any city in the world and get current conditions, a 5-day forecast, humidity, wind speed and sunrise &amp; sunset times in one beautiful dashboard.
+          </p>
+
+          <!-- Hero search -->
+          <form id="heroForm" class="relative mt-8 max-w-xl" autocomplete="off" role="search">
+            <label for="heroInput" class="sr-only">Search city</label>
+            <div class="flex flex-col gap-3 sm:flex-row">
+              <div class="relative flex-1">
+                <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg" aria-hidden="true">🔎</span>
+                <input id="heroInput" type="text" placeholder="Search city e.g. Paris, Tokyo, Chennai" class="w-full rounded-full bg-white/95 py-3.5 pl-12 pr-4 text-sm text-slate-800 placeholder-slate-400 shadow-glass focus:outline-none focus:ring-4 focus:ring-sky-300/60" />
+                <ul id="heroList" class="absolute left-0 right-0 top-full z-30 mt-2 hidden overflow-hidden rounded-2xl bg-white text-slate-800 shadow-2xl"></ul>
+              </div>
+              <button type="submit" class="rounded-full bg-brand-sun px-7 py-3.5 text-sm font-semibold text-blue-900 shadow-glass transition hover:scale-[1.03] hover:bg-yellow-200">Search</button>
+            </div>
+          </form>
+
+          <div class="mt-4 flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-sky-100">Popular:</span>
+            <span id="popularChips" class="flex flex-wrap gap-2"></span>
+            <button type="button" data-locate class="rounded-full border border-white/30 px-3 py-1.5 font-medium transition hover:bg-white/15">📍 Use my location</button>
+          </div>
+
+          <div class="mt-8 flex flex-wrap gap-3">
+            <button type="button" data-go="weather" class="rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-blue-700 shadow-glass transition hover:-translate-y-0.5 hover:bg-sky-50">Explore Live Weather</button>
+            <button type="button" data-go="alerts" class="rounded-full border border-white/40 px-7 py-3.5 text-sm font-semibold transition hover:bg-white/15">Get Weather Alerts</button>
+          </div>
+        </div>
+
+        <!-- Hero preview card -->
+        <div class="relative">
+          <div class="absolute -right-4 -top-6 hidden text-7xl float sm:block" aria-hidden="true">☁️</div>
+          <article class="glass overflow-hidden rounded-[2rem]">
+            <div class="relative h-40">
+              <img id="pvImg" src="https://images.unsplash.com/photo-1534088568595-a066f410bcda?auto=format&fit=crop&w=900&q=60" alt="Dramatic sky with clouds" class="h-full w-full object-cover" onerror="this.onerror=null;this.src=PLACEHOLDER" />
+              <div class="absolute inset-0 bg-gradient-to-t from-blue-900/80 to-transparent"></div>
+              <div class="absolute bottom-4 left-5 right-5">
+                <p class="text-xs uppercase tracking-widest text-sky-100">Now in</p>
+                <h2 id="pvCity" class="text-2xl font-bold">Loading…</h2>
+              </div>
+            </div>
+            <div class="p-6">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div id="pvTemp" class="text-6xl font-extrabold leading-none">--°</div>
+                  <p id="pvCond" class="mt-2 text-lg text-sky-100">Fetching conditions</p>
+                </div>
+                <div id="pvIcon" class="float text-8xl" aria-hidden="true">🌤️</div>
+              </div>
+              <div class="mt-6 grid grid-cols-3 gap-3 text-center text-sm">
+                <div class="rounded-2xl bg-white/15 py-3"><div class="text-lg">💧</div><div id="pvHum" class="font-semibold">--</div><div class="text-xs text-sky-100">Humidity</div></div>
+                <div class="rounded-2xl bg-white/15 py-3"><div class="text-lg">💨</div><div id="pvWind" class="font-semibold">--</div><div class="text-xs text-sky-100">Wind</div></div>
+                <div class="rounded-2xl bg-white/15 py-3"><div class="text-lg">🌅</div><div id="pvSun" class="font-semibold">--</div><div class="text-xs text-sky-100">Sunrise</div></div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <!-- Feature highlight cards -->
+      <div class="mt-16">
+        <h2 class="text-2xl font-bold sm:text-3xl">Everything you need, at a glance</h2>
+        <p class="mt-2 text-sky-100">Tap a card to jump straight to that part of the forecast.</p>
+        <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <button type="button" data-go="weather" data-focus="wxInput" class="glass group rounded-3xl p-5 text-left transition hover:-translate-y-1 hover:bg-white/20">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">🔎</div>
+            <h3 class="font-semibold">Search City</h3>
+            <p class="mt-1 text-sm text-sky-100">Find any city or town worldwide with instant suggestions.</p>
+          </button>
+          <button type="button" data-go="weather" data-filter="current" class="glass group rounded-3xl p-5 text-left transition hover:-translate-y-1 hover:bg-white/20">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">🌡️</div>
+            <h3 class="font-semibold">Current Weather</h3>
+            <p class="mt-1 text-sm text-sky-100">Live temperature, feels-like, UV index and pressure.</p>
+          </button>
+          <button type="button" data-go="weather" data-filter="forecast" class="glass group rounded-3xl p-5 text-left transition hover:-translate-y-1 hover:bg-white/20">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">📅</div>
+            <h3 class="font-semibold">5-Day Forecast</h3>
+            <p class="mt-1 text-sm text-sky-100">Highs, lows and rain chances for the days ahead.</p>
+          </button>
+          <button type="button" data-go="weather" data-filter="wind" class="glass group rounded-3xl p-5 text-left transition hover:-translate-y-1 hover:bg-white/20">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">💨</div>
+            <h3 class="font-semibold">Humidity &amp; Wind Speed</h3>
+            <p class="mt-1 text-sm text-sky-100">Comfort levels, wind direction, speed and gusts.</p>
+          </button>
+          <button type="button" data-go="weather" data-filter="sun" class="glass group rounded-3xl p-5 text-left transition hover:-translate-y-1 hover:bg-white/20">
+            <div class="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-2xl">🌅</div>
+            <h3 class="font-semibold">Sunrise &amp; Sunset</h3>
+            <p class="mt-1 text-sm text-sky-100">Exact sun times and total daylight for your city.</p>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 2. LIVE WEATHER CATALOG ========== -->
+    <section id="view-weather" class="view hidden" aria-labelledby="wxCity">
+      <div class="glass rounded-[2rem] p-5 sm:p-7">
+        <div class="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p class="text-xs uppercase tracking-widest text-sky-100">Weather in</p>
+            <h2 id="wxCity" class="text-3xl font-extrabold sm:text-4xl">Loading…</h2>
+            <p id="wxSub" class="text-sm text-sky-100"></p>
+            <p id="wxDate" class="mt-1 text-sm text-sky-50"></p>
+          </div>
+          <div class="w-full lg:max-w-md">
+            <form id="wxForm" class="relative" autocomplete="off" role="search">
+              <label for="wxInput" class="sr-only">Search another city</label>
+              <div class="flex gap-2">
+                <div class="relative flex-1">
+                  <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2" aria-hidden="true">🔎</span>
+                  <input id="wxInput" type="text" placeholder="Search another city…" class="w-full rounded-full bg-white/95 py-3 pl-11 pr-4 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-sky-300/60" />
+                  <ul id="wxList" class="absolute left-0 right-0 top-full z-30 mt-2 hidden overflow-hidden rounded-2xl bg-white text-slate-800 shadow-2xl"></ul>
+                </div>
+                <button type="submit" class="rounded-full bg-brand-sun px-5 py-3 text-sm font-semibold text-blue-900 transition hover:bg-yellow-200">Go</button>
+                <button type="button" data-locate class="rounded-full bg-white/20 px-4 py-3 text-sm transition hover:bg-white/30" aria-label="Use my location" title="Use my location">📍</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div id="filterTabs" class="mt-6 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Weather categories"></div>
+      </div>
+
+      <div id="catalogGrid" class="mt-6 grid grid-flow-dense gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
+      <p class="mt-6 text-center text-xs text-sky-100">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener" class="underline hover:text-white">Open-Meteo.com</a> · City search by Open-Meteo Geocoding</p>
+    </section>
+
+    <!-- ========== 3. ALERT / CONTACT FORM ========== -->
+    <section id="view-alerts" class="view hidden" aria-labelledby="alertsTitle">
+      <div class="grid gap-8 lg:grid-cols-5">
+        <div class="lg:col-span-2">
+          <span class="inline-flex rounded-full bg-white/15 px-4 py-1.5 text-xs font-medium">🔔 Personal weather alerts</span>
+          <h2 id="alertsTitle" class="mt-4 text-3xl font-extrabold sm:text-4xl">Never get caught in the rain again</h2>
+          <p class="mt-3 text-sky-100">Tell us what matters to you and we'll message you on WhatsApp. Pick a category and the options below adapt automatically.</p>
+
+          <div id="alertSnapshot" class="glass mt-6 rounded-3xl p-5">
+            <p class="text-xs uppercase tracking-widest text-sky-100">Right now</p>
+            <p class="mt-1 text-lg font-semibold">Loading current weather…</p>
+          </div>
+
+          <ul class="mt-6 space-y-3 text-sm">
+            <li class="flex items-start gap-3"><span class="mt-0.5 text-lg">✅</span><span>Daily forecast summaries at your preferred time</span></li>
+            <li class="flex items-start gap-3"><span class="mt-0.5 text-lg">⛈️</span><span>Early warnings for storms, heat and floods</span></li>
+            <li class="flex items-start gap-3"><span class="mt-0.5 text-lg">🧳</span><span>Travel and event weather planning help</span></li>
+          </ul>
+        </div>
+
+        <form id="alertForm" class="glass rounded-[2rem] p-6 sm:p-8 lg:col-span-3" novalidate>
+          <h3 class="text-xl font-bold">Weather alert request</h3>
+          <p class="mt-1 text-sm text-sky-100">Fields marked * are required.</p>
+
+          <div class="mt-6 grid gap-5 sm:grid-cols-2">
+            <div>
+              <label for="alertName" class="mb-1.5 block text-sm font-medium">Full name *</label>
+              <input id="alertName" type="text" required minlength="2" placeholder="Your name" class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm placeholder-sky-200 focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun" />
+            </div>
+            <div>
+              <label for="alertPhone" class="mb-1.5 block text-sm font-medium">Your phone (optional)</label>
+              <input id="alertPhone" type="tel" placeholder="+91 98765 43210" class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm placeholder-sky-200 focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun" />
+            </div>
+            <div>
+              <label for="alertCity" class="mb-1.5 block text-sm font-medium">City *</label>
+              <input id="alertCity" type="text" required placeholder="City for the alert" class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm placeholder-sky-200 focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun" />
+            </div>
+            <div>
+              <label for="alertDate" class="mb-1.5 block text-sm font-medium">Start date *</label>
+              <input id="alertDate" type="date" required class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm [color-scheme:dark] focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun" />
+            </div>
+            <div>
+              <label for="alertCategory" class="mb-1.5 block text-sm font-medium">Alert category *</label>
+              <select id="alertCategory" required class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun"></select>
+            </div>
+            <div>
+              <label for="alertOption" class="mb-1.5 block text-sm font-medium">Alert type *</label>
+              <select id="alertOption" required class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun"></select>
+            </div>
+            <div id="extraWrap" class="sm:col-span-2"></div>
+            <div class="sm:col-span-2">
+              <span class="mb-2 block text-sm font-medium">Preferred time of day</span>
+              <div id="timePills" class="flex flex-wrap gap-2"></div>
+            </div>
+            <div class="sm:col-span-2">
+              <label for="alertNotes" class="mb-1.5 block text-sm font-medium">Anything else?</label>
+              <textarea id="alertNotes" rows="3" placeholder="Share any extra details…" class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm placeholder-sky-200 focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun"></textarea>
+            </div>
+          </div>
+
+          <p id="formError" class="mt-4 hidden rounded-2xl bg-red-500/30 px-4 py-3 text-sm"></p>
+
+          <button type="submit" class="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-6 py-4 text-sm font-semibold text-white shadow-glass transition hover:-translate-y-0.5 hover:bg-emerald-400">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 3.5A11.9 11.9 0 0 0 12 0C5.4 0 0 5.4 0 12c0 2.1.6 4.2 1.6 6L0 24l6.2-1.6A12 12 0 0 0 12 24c6.6 0 12-5.4 12-12 0-3.2-1.2-6.200-3.500-8.500zM12 22a10 10 0 0 1-5.100-1.400l-.4-.2-3.700 1 1-3.600-.2-.4A10 10 0 1 1 12 22zm5.500-7.500c-.3-.2-1.800-.9-2-1s-.5-.2-.7.200-.8 1-1 1.200-.4.200-.7.100a8.100 8.100 0 0 1-4-3.500c-.3-.5.300-.5.900-1.600.1-.2 0-.4 0-.5l-1-2.300c-.2-.6-.5-.5-.7-.5h-.6a1.200 1.200 0 0 0-.9.400 3.700 3.700 0 0 0-1.100 2.700 6.400 6.400 0 0 0 1.400 3.400 14.600 14.600 0 0 0 5.600 4.900c2 .8 2.700.9 3.700.7a3.100 3.100 0 0 0 2-1.400 2.500 2.500 0 0 0 .2-1.400c-.1-.1-.3-.2-.6-.4z"/></svg>
+            Send request via WhatsApp
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========== 4. ABOUT / HIGHLIGHTS ========== -->
+    <section id="view-about" class="view hidden" aria-labelledby="aboutTitle">
+      <div class="grid items-center gap-10 lg:grid-cols-2">
+        <div>
+          <span class="inline-flex rounded-full bg-white/15 px-4 py-1.5 text-xs font-medium">ℹ️ About SkyCast</span>
+          <h2 id="aboutTitle" class="mt-4 text-3xl font-extrabold sm:text-5xl">Weather that feels <span class="text-brand-sun">simple.</span></h2>
+          <p class="mt-4 text-sky-100">SkyCast was built on a simple idea: checking the weather should be fast, beautiful and free of clutter. No sign-ups, no ads, no confusing charts. Just the numbers you need, presented clearly on any device.</p>
+          <p class="mt-3 text-sky-100">We pull live forecasts from the open Open-Meteo API, convert them into friendly cards, and let you switch between Celsius and Fahrenheit with a single tap. When you want a heads-up before a big day, our WhatsApp alert request form connects you with us directly.</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button type="button" data-go="weather" class="rounded-full bg-white px-6 py-3 text-sm font-semibold text-blue-700 transition hover:bg-sky-50">Check the weather</button>
+            <button type="button" data-go="alerts" class="rounded-full border border-white/40 px-6 py-3 text-sm font-semibold transition hover:bg-white/15">Request an alert</button>
+          </div>
+        </div>
+        <div class="relative overflow-hidden rounded-[2rem] shadow-glass">
+          <img src="https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1000&q=60" alt="Bright blue sky over green hills" class="h-72 w-full object-cover sm:h-96" loading="lazy" onerror="this.onerror=null;this.src=PLACEHOLDER" />
+          <div class="absolute inset-0 bg-gradient-to-t from-blue-900/70 to-transparent"></div>
+          <p class="absolute bottom-5 left-6 right-6 text-lg font-semibold">“Always know what the sky has planned.”</p>
+        </div>
+      </div>
+
+      <div class="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div class="glass rounded-3xl p-6 text-center"><div class="text-4xl font-extrabold text-brand-sun"><span data-count="200000" data-suffix="+">0</span></div><p class="mt-1 text-sm text-sky-100">Cities &amp; towns searchable</p></div>
+        <div class="glass rounded-3xl p-6 text-center"><div class="text-4xl font-extrabold text-brand-sun"><span data-count="5" data-suffix="">0</span></div><p class="mt-1 text-sm text-sky-100">Day forecast outlook</p></div>
+        <div class="glass rounded-3xl p-6 text-center"><div class="text-4xl font-extrabold text-brand-sun"><span data-count="12" data-suffix="">0</span></div><p class="mt-1 text-sm text-sky-100">Weather metrics tracked</p></div>
+        <div class="glass rounded-3xl p-6 text-center"><div class="text-4xl font-extrabold text-brand-sun"><span data-count="100" data-suffix="%">0</span></div><p class="mt-1 text-sm text-sky-100">Free to use, no sign-up</p></div>
+      </div>
+
+      <div class="mt-8 grid gap-4 md:grid-cols-3">
+        <article class="glass rounded-3xl p-6"><div class="text-3xl">📱</div><h3 class="mt-3 font-semibold">Mobile &amp; laptop ready</h3><p class="mt-1 text-sm text-sky-100">A fluid layout that looks great on phones, tablets and desktops.</p></article>
+        <article class="glass rounded-3xl p-6"><div class="text-3xl">🔒</div><h3 class="mt-3 font-semibold">Privacy first</h3><p class="mt-1 text-sm text-sky-100">No accounts, no tracking. Your location is only used if you tap “Use my location”.</p></article>
+        <article class="glass rounded-3xl p-6"><div class="text-3xl">🌍</div><h3 class="mt-3 font-semibold">Open data</h3><p class="mt-1 text-sm text-sky-100">Forecasts come from open weather models via the Open-Meteo API.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-white/15 bg-blue-900/30 py-6 text-center text-xs text-sky-100">
+    <p>© <span id="year"></span> SkyCast · Made with ☁️ and ☀️ · Weather data by Open-Meteo</p>
+  </footer>
+</div>
+
+<div id="toast" role="status" class="pointer-events-none fixed bottom-6 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 translate-y-4 rounded-full bg-slate-900/90 px-5 py-3 text-sm text-white opacity-0 shadow-2xl transition-all duration-300"></div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const WHATSAPP_NUMBER = "919876543210";
+const DEFAULT_PLACE = { name: "Coimbatore", admin1: "Tamil Nadu", country: "India", lat: 11.0168, lon: 76.9558 };
+const POPULAR = ["Mumbai", "London", "New York", "Tokyo", "Sydney", "Dubai"];
+
+const PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs><rect width="400" height="200" fill="url(#g)"/><circle cx="305" cy="62" r="28" fill="#fde68a"/><path d="M60 150a30 30 0 0 1 8-58 40 40 0 0 1 76-8 34 34 0 0 1 14 66z" fill="#ffffff" opacity=".92"/></svg>'
+);
+window.PLACEHOLDER = PLACEHOLDER;
+
+/* ===================== HELPERS ===================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const state = { place: DEFAULT_PLACE, units: 'c', filter: 'all', data: null, loading: false, error: false };
+
+const unitLabel = () => state.units === 'c' ? '°C' : '°F';
+const T = c => state.units === 'c' ? Math.round(c) : Math.round(c * 9 / 5 + 32);
+const W = k => state.units === 'c' ? Math.round(k) + ' km/h' : Math.round(k * 0.621371) + ' mph';
+
+function hhmm(iso) {
+  let [h, m] = iso.split('T')[1].split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+}
+function minutesOf(iso) { const [h, m] = iso.split('T')[1].split(':').map(Number); return h * 60 + m; }
+function dayName(dateStr, i) {
+  if (i === 0) return 'Today';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' });
+}
+function longDate(iso) {
+  const [y, m, d] = iso.split('T')[0].split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+function dirText(deg) {
+  return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(deg / 22.5) % 16];
+}
+function uvLabel(u) { return u < 3 ? 'Low' : u < 6 ? 'Moderate' : u < 8 ? 'High' : u < 11 ? 'Very high' : 'Extreme'; }
+function windDesc(k) {
+  return k < 2 ? 'Calm' : k < 12 ? 'Light breeze' : k < 29 ? 'Gentle to moderate breeze' : k < 50 ? 'Strong breeze' : k < 75 ? 'Gale force' : 'Storm force';
+}
+function lengthText(mins) { return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm'; }
+function placeLabel(p) { return [p.name, p.country].filter(Boolean).join(', '); }
+
+function wmo(code, isDay = 1) {
+  const d = isDay === 1;
+  const map = [
+    [[0], 'Clear sky', d ? '☀️' : '🌙'],
+    [[1], 'Mainly clear', d ? '🌤️' : '🌙'],
+    [[2], 'Partly cloudy', d ? '⛅' : '☁️'],
+    [[3], 'Overcast', '☁️'],
+    [[45, 48], 'Foggy', '🌫️'],
+    [[51, 53, 55], 'Drizzle', '🌦️'],
+    [[56, 57], 'Freezing drizzle', '🌧️'],
+    [[61, 63, 65], 'Rain', '🌧️'],
+    [[66, 67], 'Freezing rain', '🌧️'],
+    [[71, 73, 75, 77], 'Snowfall', '❄️'],
+    [[80, 81, 82], 'Rain showers', '🌦️'],
+    [[85, 86], 'Snow showers', '🌨️'],
+    [[95], 'Thunderstorm', '⛈️'],
+    [[96, 99], 'Thunderstorm with hail', '⛈️']
+  ];
+  for (const [codes, label, icon] of map) if (codes.includes(code)) return { label, icon };
+  return { label: 'Unknown', icon: '🌡️' };
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.remove('opacity-0', 'translate-y-4');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('opacity-0', 'translate-y-4'), 3800);
+}
+
+const mini = (label, val) =>
+  `<div class="rounded-2xl bg-white/15 py-2.5"><div class="text-xs text-sky-100">${label}</div><div class="font-semibold">${val}</div></div>`;
+
+/* ===================== CATALOG DATA ===================== */
+const FILTERS = [
+  { key: 'all', label: 'All', icon: '🌈' },
+  { key: 'current', label: 'Current Weather', icon: '🌡️' },
+  { key: 'forecast', label: '5-Day Forecast', icon: '📅' },
+  { key: 'wind', label: 'Humidity & Wind', icon: '💨' },
+  { key: 'sun', label: 'Sunrise & Sunset', icon: '🌅' }
+];
+
+const CATALOG = [
+  {
+    id: 'current', name: 'Current Weather', category: 'current', detail: 'Live now', span: '',
+    image: 'https://images.unsplash.com/photo-1504608524841-42fe6f032b4b?auto=format&fit=crop&w=700&q=60',
+    description: 'Temperature and sky conditions right now.',
+    render: w => {
+      const c = w.current, d = w.daily, m = wmo(c.weather_code, c.is_day);
+      return `<div class="flex items-center justify-between gap-3">
+        <div><div class="text-6xl font-extrabold leading-none">${T(c.temperature_2m)}<span class="align-top text-3xl font-semibold">${unitLabel()}</span></div>
+        <p class="mt-2 text-lg font-medium">${m.label}</p></div>
+        <div class="text-7xl drop-shadow" aria-hidden="true">${m.icon}</div></div>
+        <div class="mt-5 grid grid-cols-3 gap-2 text-center text-sm">
+          ${mini('High', T(d.temperature_2m_max[0]) + '°')}${mini('Low', T(d.temperature_2m_min[0]) + '°')}${mini('Feels', T(c.apparent_temperature) + '°')}
+        </div>`;
+    }
+  },
+  {
+    id: 'feels', name: 'Feels Like & Comfort', category: 'current', detail: 'Details', span: '',
+    image: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?auto=format&fit=crop&w=700&q=60',
+    description: 'How the weather actually feels, plus pressure and UV.',
+    render: w => {
+      const c = w.current, uv = w.daily.uv_index_max[0] ?? 0;
+      return `<div class="grid grid-cols-2 gap-3 text-center text-sm">
+        <div class="rounded-2xl bg-white/15 p-3"><div class="text-2xl">🥵</div><div class="mt-1 text-xl font-bold">${T(c.apparent_temperature)}°</div><div class="text-xs text-sky-100">Feels like</div></div>
+        <div class="rounded-2xl bg-white/15 p-3"><div class="text-2xl">🧭</div><div class="mt-1 text-xl font-bold">${Math.round(c.pressure_msl)}</div><div class="text-xs text-sky-100">Pressure (hPa)</div></div>
+        <div class="rounded-2xl bg-white/15 p-3"><div class="text-2xl">🕶️</div><div class="mt-1 text-xl font-bold">${Math.round(uv)}</div><div class="text-xs text-sky-100">UV max · ${uvLabel(uv)}</div></div>
+        <div class="rounded-2xl bg-white/15 p-3"><div class="text-2xl">🌬️</div><div class="mt-1 text-xl font-bold">${W(c.wind_gusts_10m)}</div><div class="text-xs text-sky-100">Wind gusts</div></div>
+      </div>`;
+    }
+  },
+  {
+    id: 'humidity', name: 'Humidity', category: 'wind', detail: 'Air moisture', span: '',
+    image: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=700&q=60',
+    description: 'How much moisture is in the air around you.',
+    render: w => {
+      const h = Math.round(w.current.relative_humidity_2m);
+      const label = h < 30 ? 'Dry' : h < 60 ? 'Comfortable' : h < 80 ? 'Humid' : 'Very humid';
+      return `<div class="flex items-end justify-between">
+        <div class="text-5xl font-extrabold leading-none">${h}<span class="text-2xl">%</span></div>
+        <span class="rounded-full bg-white/20 px-3 py-1 text-sm">💧 ${label}</span></div>
+        <div class="mt-5 h-3 overflow-hidden rounded-full bg-white/20"><div class="h-full rounded-full bg-gradient-to-r from-cyan-300 to-sky-500" style="width:${h}%"></div></div>
+        <div class="mt-2 flex justify-between text-xs text-sky-100"><span>0%</span><span>50%</span><span>100%</span></div>`;
+    }
+  },
+  {
+    id: 'forecast', name: '5-Day Forecast', category: 'forecast', detail: 'Next 5 days', span: 'sm:col-span-2 xl:col-span-3',
+    image: 'https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=1200&q=60',
+    description: 'Daily conditions with high and low temperatures.',
+    render: w => {
+      const d = w.daily;
+      const tiles = d.time.map((day, i) => {
+        const m = wmo(d.weather_code[i], 1);
+        return `<div class="rounded-2xl bg-white/15 p-4 text-center transition hover:bg-white/25">
+          <p class="text-sm font-semibold">${dayName(day, i)}</p>
+          <div class="my-2 text-4xl" aria-hidden="true">${m.icon}</div>
+          <p class="min-h-[2rem] text-xs text-sky-100">${m.label}</p>
+          <p class="mt-1 font-semibold">${T(d.temperature_2m_max[i])}° <span class="font-normal text-sky-200">${T(d.temperature_2m_min[i])}°</span></p>
+        </div>`;
+      }).join('');
+      return `<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">${tiles}</div>`;
+    }
+  },
+  {
+    id: 'wind', name: 'Wind Speed', category: 'wind', detail: 'Breeze & gusts', span: '',
+    image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=700&q=60',
+    description: 'Speed, direction and strength of the wind.',
+    render: w => {
+      const c = w.current, deg = Math.round(c.wind_direction_10m);
+      return `<div class="flex items-center gap-5">
+        <svg viewBox="0 0 100 100" class="h-24 w-24 shrink-0" role="img" aria-label="Wind compass pointing ${dirText(deg)}">
+          <circle cx="50" cy="50" r="46" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+          <text x="50" y="17" text-anchor="middle" font-size="10" font-weight="600" fill="#fff">N</text>
+          <g transform="rotate(${(deg + 180) % 360} 50 50)">
+            <path d="M50 20 L61 54 L50 47 L39 54 Z" fill="#fde68a"/>
+            <rect x="48.5" y="48" width="3" height="24" rx="1.5" fill="#fff"/>
+          </g>
+        </svg>
+        <div>
+          <div class="text-3xl font-extrabold leading-none">${W(c.wind_speed_10m)}</div>
+          <p class="mt-2 text-sm">From ${dirText(deg)} (${deg}°)</p>
+          <p class="text-xs text-sky-100">${windDesc(c.wind_speed_10m)}</p>
+        </div></div>`;
+    }
+  },
+  {
+    id: 'rain', name: 'Rain Chances', category: 'forecast', detail: 'Precipitation', span: '',
+    image: 'https://images.unsplash.com/photo-1534088568595-a066f410bcda?auto=format&fit=crop&w=700&q=60',
+    description: 'Chance of rain or snow for each day.',
+    render: w => {
+      const d = w.daily;
+      const rows = d.time.map((day, i) => {
+        const p = d.precipitation_probability_max[i] ?? 0;
+        return `<div class="flex items-center gap-3 text-sm"><span class="w-12 shrink-0 font-medium">${dayName(day, i)}</span>
+          <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-white/20"><div class="h-full rounded-full bg-gradient-to-r from-sky-200 to-cyan-400" style="width:${p}%"></div></div>
+          <span class="w-10 text-right">${p}%</span></div>`;
+      }).join('');
+      return `<div class="space-y-3">${rows}</div>`;
+    }
+  },
+  {
+    id: 'sunrise', name: 'Sunrise', category: 'sun', detail: 'Morning', span: '',
+    image: 'https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=700&q=60',
+    description: 'When the sun comes up today.',
+    render: w => `<div class="flex items-center justify-between">
+      <div><div class="text-4xl font-extrabold leading-none">${hhmm(w.daily.sunrise[0])}</div><p class="mt-2 text-sm text-sky-100">Local time</p></div>
+      <div class="text-6xl" aria-hidden="true">🌅</div></div>
+      <p class="mt-4 rounded-2xl bg-white/15 px-4 py-3 text-sm">Best light for photos is in the first hour after sunrise.</p>`
+  },
+  {
+    id: 'sunset', name: 'Sunset', category: 'sun', detail: 'Evening', span: '',
+    image: 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?auto=format&fit=crop&w=700&q=60',
+    description: 'When the sun goes down today.',
+    render: w => `<div class="flex items-center justify-between">
+      <div><div class="text-4xl font-extrabold leading-none">${hhmm(w.daily.sunset[0])}</div><p class="mt-2 text-sm text-sky-100">Local time</p></div>
+      <div class="text-6xl" aria-hidden="true">🌇</div></div>
+      <p class="mt-4 rounded-2xl bg-white/15 px-4 py-3 text-sm">Golden hour begins roughly an hour before sunset.</p>`
+  },
+  {
+    id: 'daylight', name: 'Daylight Tracker', category: 'sun', detail: 'Sun path', span: 'sm:col-span-2',
+    image: 'https://images.unsplash.com/photo-1444703686981-a3abbc4d3fe3?auto=format&fit=crop&w=1000&q=60',
+    description: 'Where the sun is right now and how long the day lasts.',
+    render: w => {
+      const rise = minutesOf(w.daily.sunrise[0]), set = minutesOf(w.daily.sunset[0]), now = minutesOf(w.current.time);
+      const p = Math.max(0, Math.min(1, (now - rise) / (set - rise)));
+      const x = 100 - 90 * Math.cos(Math.PI * p), y = 95 - 90 * Math.sin(Math.PI * p);
+      const status = now < rise ? 'The sun has not risen yet' : now > set ? 'The sun has set for today' : 'The sun is up';
+      return `<div class="flex flex-col items-center gap-5 sm:flex-row">
+        <svg viewBox="0 0 200 110" class="w-full max-w-xs" role="img" aria-label="Sun position along its daily arc">
+          <path d="M10 95 A90 90 0 0 1 190 95" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-dasharray="4 6"/>
+          <line x1="2" y1="95" x2="198" y2="95" stroke="rgba(255,255,255,.4)" stroke-width="2"/>
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${now < rise || now > set ? '#cbd5e1' : '#fde68a'}"/>
+        </svg>
+        <div class="grid w-full flex-1 grid-cols-3 gap-2 text-center text-sm">
+          ${mini('Daylight', lengthText(set - rise))}${mini('Sunrise', hhmm(w.daily.sunrise[0]))}${mini('Sunset', hhmm(w.daily.sunset[0]))}
+          <div class="col-span-3 rounded-2xl bg-white/15 py-2.5 text-sm">${status}</div>
+        </div></div>`;
+    }
+  }
+];
+
+/* ===================== VIEWS / NAV ===================== */
+let currentView = 'home';
+function showView(name) {
+  if (!$('#view-' + name)) name = 'home';
+  currentView = name;
+  $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + name));
+  $$('.nav-btn').forEach(b => {
+    const on = b.dataset.go === name;
+    b.classList.toggle('bg-white/25', on);
+    b.classList.toggle('text-white', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $('#mobileNav').classList.add('hidden');
+  $('#menuBtn').setAttribute('aria-expanded', 'false');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (name === 'about') runCounters();
+  try { history.replaceState(null, '', '#' + name); } catch (_) {}
+}
+
+/* ===================== FILTERS & CATALOG RENDER ===================== */
+function renderFilters() {
+  $('#filterTabs').innerHTML = FILTERS.map(f => {
+    const on = state.filter === f.key;
+    return `<button type="button" role="tab" aria-selected="${on}" data-filter="${f.key}" class="shrink-0 rounded-full px-5 py-2.5 text-sm font-medium transition ${on ? 'bg-white text-blue-700 shadow-glass' : 'bg-white/15 text-white hover:bg-white/25'}">${f.icon} ${f.label}</button>`;
+  }).join('');
+}
+
+function cardHTML(item) {
+  return `<article class="glass fade-in flex flex-col overflow-hidden rounded-3xl ${item.span}" data-id="${item.id}">
+    <div class="relative h-28 shrink-0">
+      <img src="${item.image}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.onerror=null;this.src=PLACEHOLDER" />
+      <div class="absolute inset-0 bg-gradient-to-t from-blue-900/85 via-blue-900/25 to-transparent"></div>
+      <div class="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2">
+        <h3 class="text-lg font-semibold">${item.name}</h3>
+        <span class="shrink-0 rounded-full bg-white/25 px-2.5 py-0.5 text-xs">${item.detail}</span>
+      </div>
+    </div>
+    <div class="flex-1 p-5">
+      <p class="mb-4 text-sm text-sky-100">${item.description}</p>
+      ${item.render(state.data)}
+    </div>
+  </article>`;
+}
+
+function skeletonHTML() {
+  return Array.from({ length: 6 }, () => `<div class="glass overflow-hidden rounded-3xl"><div class="shimmer h-28"></div><div class="space-y-3 p-5"><div class="shimmer h-4 w-2/3 rounded-full"></div><div class="shimmer h-12 w-1/2 rounded-2xl"></div><div class="shimmer h-16 rounded-2xl"></div></div></div>`).join('');
+}
+
+function renderCatalog() {
+  const grid = $('#catalogGrid');
+  if (!state.data) {
+    if (state.loading) { grid.innerHTML = skeletonHTML(); return; }
+    grid.innerHTML = `<div class="glass rounded-3xl p-8 text-center sm:col-span-2 xl:col-span-3">
+      <div class="text-5xl">🌩️</div><h3 class="mt-3 text-xl font-semibold">We couldn't load the weather</h3>
+      <p class="mt-1 text-sm text-sky-100">Please check your internet connection and try again.</p>
+      <button type="button" data-retry class="mt-5 rounded-full bg-white px-6 py-3 text-sm font-semibold text-blue-700 hover:bg-sky-50">Try again</button></div>`;
+    return;
+  }
+  const items = CATALOG.filter(i => state.filter === 'all' || i.category === state.filter);
+  grid.innerHTML = items.map(cardHTML).join('');
+  grid.classList.toggle('opacity-60', state.loading);
+}
+
+/* ===================== UI UPDATES ===================== */
+function updateUnitUI() {
+  const on = 'bg-white text-blue-700', off = 'text-white';
+  $('#uC').className = 'rounded-full px-3 py-1.5 transition ' + (state.units === 'c' ? on : off);
+  $('#uF').className = 'rounded-full px-3 py-1.5 transition ' + (state.units === 'f' ? on : off);
+}
+
+function updateAll() {
+  const w = state.data, p = state.place;
+  if (!w) return;
+  const c = w.current, d = w.daily, m = wmo(c.weather_code, c.is_day);
+
+  $('#appBg').classList.toggle('night', c.is_day !== 1);
+
+  $('#pvCity').textContent = placeLabel(p);
+  $('#pvTemp').textContent = T(c.temperature_2m) + unitLabel();
+  $('#pvCond').textContent = m.label;
+  $('#pvIcon').textContent = m.icon;
+  $('#pvHum').textContent = Math.round(c.relative_humidity_2m) + '%';
+  $('#pvWind').textContent = W(c.wind_speed_10m);
+  $('#pvSun').textContent = hhmm(d.sunrise[0]);
+
+  $('#wxCity').textContent = p.name;
+  $('#wxSub').textContent = [p.admin1, p.country].filter(Boolean).join(', ');
+  $('#wxDate').textContent = longDate(c.time) + ' · Local time ' + hhmm(c.time);
+
+  $('#alertSnapshot').innerHTML = `<p class="text-xs uppercase tracking-widest text-sky-100">Right now in ${esc(p.name)}</p>
+    <p class="mt-1 flex items-center gap-3 text-lg font-semibold"><span class="text-4xl" aria-hidden="true">${m.icon}</span>${T(c.temperature_2m)}${unitLabel()} · ${m.label}</p>`;
+
+  const cityField = $('#alertCity');
+  if (!cityField.dataset.edited) cityField.value = p.name;
+
+  renderCatalog();
+}
+
+/* ===================== DATA FETCHING ===================== */
+async function geocode(q) {
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('geocode failed');
+  const j = await res.json();
+  return (j.results || []).map(r => ({ name: r.name, admin1: r.admin1 || '', country: r.country || '', lat: r.latitude, lon: r.longitude }));
+}
+
+async function loadWeather(place) {
+  const previous = state.place;
+  state.place = place;
+  state.loading = true;
+  state.error = false;
+  renderCatalog();
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max` +
+    `&timezone=auto&forecast_days=5`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('forecast failed');
+    state.data = await res.json();
+    state.loading = false;
+    updateAll();
+  } catch (err) {
+    state.loading = false;
+    state.error = true;
+    state.place = state.data ? previous : place;
+    toast('Could not load weather. Please check your connection and try again.');
+    renderCatalog();
+  }
+}
+
+/* ===================== SEARCH ===================== */
+function chooseCity(place, inputEl, listEl) {
+  if (inputEl) inputEl.value = '';
+  if (listEl) { listEl.classList.add('hidden'); listEl.innerHTML = ''; }
+  loadWeather(place);
+  if (currentView !== 'weather') showView('weather');
+}
+
+function setupSearch(formSel, inputSel, listSel) {
+  const form = $(formSel), input = $(inputSel), list = $(listSel);
+  let timer, results = [];
+  const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
+
+  function show() {
+    if (!results.length) {
+      list.innerHTML = '<li class="px-4 py-3 text-sm text-slate-500">No matching city found</li>';
+    } else {
+      list.innerHTML = results.map((r, i) =>
+        `<li><button type="button" data-i="${i}" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-sky-50">
+          <span aria-hidden="true">📍</span>
+          <span><span class="block text-sm font-medium">${esc(r.name)}</span><span class="block text-xs text-slate-500">${esc([r.admin1, r.country].filter(Boolean).join(', '))}</span></span>
+        </button></li>`).join('');
+    }
+    list.classList.remove('hidden');
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { hide(); return; }
+    timer = setTimeout(async () => {
+      try { results = await geocode(q); show(); } catch (_) { hide(); }
+    }, 300);
+  });
+
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]');
+    if (b) chooseCity(results[Number(b.dataset.i)], input, list);
+  });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = input.value.trim();
+    if (!q) { toast('Type a city name to search.'); return; }
+    try {
+      const found = await geocode(q);
+      if (!found.length) { results = []; show(); toast('No city found for “' + q + '”.'); return; }
+      chooseCity(found[0], input, list);
+    } catch (_) {
+      toast('Search failed. Please check your connection.');
+    }
+  });
+
+  document.addEventListener('click', e => { if (!form.contains(e.target)) hide(); });
+}
+
+function locate() {
+  if (!navigator.geolocation) { toast('Geolocation is not supported on this device.'); return; }
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    let name = 'Your location', country = '', admin1 = '';
+    try {
+      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+      const j = await r.json();
+      name = j.city || j.locality || j.principalSubdivision || name;
+      country = j.countryName || '';
+      admin1 = j.principalSubdivision || '';
+    } catch (_) {}
+    chooseCity({ name, admin1, country, lat, lon });
+  }, () => toast('Location permission denied. Try searching for a city instead.'), { timeout: 10000 });
+}
+
+/* ===================== ALERT FORM ===================== */
+const ALERT_TYPES = {
+  'Daily Forecast': {
+    options: ['Morning summary (6 AM)', 'Evening summary (6 PM)', 'Morning & evening summaries'],
+    extra: { label: 'Commute route (optional)', placeholder: 'e.g. Home to office' }
+  },
+  'Severe Weather Warning': {
+    options: ['Heavy rain & floods', 'Thunderstorms & lightning', 'Heatwave', 'Cold wave & frost', 'Cyclone / storm'],
+    extra: { label: 'Your area or landmark', placeholder: 'e.g. Near the main bus stand' }
+  },
+  'Travel Planning': {
+    options: ['Flight-day weather', 'Road trip forecast', 'Trek / hiking conditions', 'Beach holiday'],
+    extra: { label: 'Destination', placeholder: 'Where are you heading?' }
+  },
+  'Event Planning': {
+    options: ['Wedding / outdoor ceremony', 'Sports match', 'Picnic / party', 'Concert / festival'],
+    extra: { label: 'Event venue', placeholder: 'Where is the event?' }
+  },
+  'Farming & Outdoor Work': {
+    options: ['Rain probability', 'Sunrise & sunset timing', 'Wind conditions', 'Humidity levels'],
+    extra: { label: 'Crop or activity', placeholder: 'e.g. Paddy, tea, cricket practice' }
+  }
+};
+const TIME_SLOTS = ['Morning', 'Afternoon', 'Evening', 'Night'];
+
+function setupAlertForm() {
+  const cat = $('#alertCategory'), opt = $('#alertOption');
+  cat.innerHTML = Object.keys(ALERT_TYPES).map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+
+  function syncDynamic() {
+    const cfg = ALERT_TYPES[cat.value];
+    opt.innerHTML = cfg.options.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    $('#extraWrap').innerHTML = `<label for="extraField" class="mb-1.5 block text-sm font-medium">${esc(cfg.extra.label)}</label>
+      <input id="extraField" type="text" placeholder="${esc(cfg.extra.placeholder)}" class="w-full rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-sm placeholder-sky-200 focus:bg-white/25 focus:outline-none focus:ring-2 focus:ring-brand-sun" />`;
+  }
+  cat.addEventListener('change', syncDynamic);
+  syncDynamic();
+
+  $('#timePills').innerHTML = TIME_SLOTS.map((t, i) =>
+    `<label class="cursor-pointer"><input type="radio" name="timeSlot" value="${t}" class="peer sr-only" ${i === 0 ? 'checked' : ''} />
+      <span class="block rounded-full border border-white/30 px-4 py-2 text-sm transition peer-checked:border-white peer-checked:bg-white peer-checked:font-semibold peer-checked:text-blue-700 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-sun">${t}</span></label>`).join('');
+
+  const now = new Date();
+  const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+  const dateInput = $('#alertDate');
+  dateInput.min = todayStr;
+  dateInput.value = todayStr;
+
+  $('#alertCity').addEventListener('input', e => { e.target.dataset.edited = '1'; });
+
+  $('#alertForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const err = $('#formError');
+    const name = $('#alertName').value.trim(), city = $('#alertCity').value.trim(), date = dateInput.value;
+    const problems = [];
+    if (name.length < 2) problems.push('Please enter your full name.');
+    if (!city) problems.push('Please enter a city.');
+    if (!date) problems.push('Please choose a start date.');
+    else if (date < todayStr) problems.push('The start date cannot be in the past.');
+    if (problems.length) {
+      err.textContent = problems.join(' ');
+      err.classList.remove('hidden');
+      return;
+    }
+    err.classList.add('hidden');
+
+    const cfg = ALERT_TYPES[cat.value];
+    const extra = ($('#extraField') || {}).value ? $('#extraField').value.trim() : '';
+    const phone = $('#alertPhone').value.trim();
+    const notes = $('#alertNotes').value.trim();
+    const slot = ($('input[name="timeSlot"]:checked') || {}).value || 'Morning';
+
+    const lines = [
+      '*SkyCast Alert Request*',
+      'Name: ' + name,
+      phone ? 'Phone: ' + phone : null,
+      'City: ' + city,
+      'Category: ' + cat.value,
+      'Alert type: ' + opt.value,
+      extra ? cfg.extra.label.replace(' (optional)', '') + ': ' + extra : null,
+      'Start date: ' + date,
+      'Preferred time: ' + slot,
+      notes ? 'Notes: ' + notes : null,
+      state.data ? 'Current weather in ' + state.place.name + ': ' + T(state.data.current.temperature_2m) + unitLabel() + ', ' + wmo(state.data.current.weather_code, state.data.current.is_day).label : null
+    ].filter(Boolean);
+
+    const link = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(lines.join('\n'));
+    const win = window.open(link, '_blank', 'noopener');
+    if (!win) window.location.href = link;
+    toast('Opening WhatsApp with your request…');
+  });
+}
+
+/* ===================== COUNTERS ===================== */
+let counted = false;
+function runCounters() {
+  if (counted) return;
+  counted = true;
+  $$('[data-count]').forEach(el => {
+    const target = Number(el.dataset.count), suffix = el.dataset.suffix || '';
+    const start = performance.now(), dur = 1600;
+    const step = now => {
+      const p = Math.min((now - start) / dur, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.floor(target * eased).toLocaleString('en-US') + suffix;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+/* ===================== GLOBAL EVENTS & INIT ===================== */
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-filter]');
+  if (f) { state.filter = f.dataset.filter; renderFilters(); if (state.data || state.loading) renderCatalog(); }
+
+  const g = e.target.closest('[data-go]');
+  if (g) {
+    showView(g.dataset.go);
+    if (g.dataset.focus) setTimeout(() => { const el = document.getElementById(g.dataset.focus); if (el) el.focus(); }, 350);
+  }
+
+  const c = e.target.closest('[data-city]');
+  if (c) {
+    geocode(c.dataset.city).then(r => { if (r.length) chooseCity(r[0]); else toast('City not found.'); }).catch(() => toast('Search failed. Please check your connection.'));
+  }
+
+  if (e.target.closest('[data-locate]')) locate();
+  if (e.target.closest('[data-retry]')) loadWeather(state.place);
+});
+
+$('#menuBtn').addEventListener('click', () => {
+  const nav = $('#mobileNav');
+  nav.classList.toggle('hidden');
+  $('#menuBtn').setAttribute('aria-expanded', String(!nav.classList.contains('hidden')));
+});
+
+$('#unitBtn').addEventListener('click', () => {
+  state.units = state.units === 'c' ? 'f' : 'c';
+  updateUnitUI();
+  if (state.data) updateAll();
+});
+
+$('#popularChips').innerHTML = POPULAR.map(c =>
+  `<button type="button" data-city="${esc(c)}" class="rounded-full bg-white/15 px-3 py-1.5 font-medium transition hover:bg-white/30">${esc(c)}</button>`).join('');
+
+$('#year').textContent = new Date().getFullYear();
+
+renderFilters();
+updateUnitUI();
+setupSearch('#heroForm', '#heroInput', '#heroList');
+setupSearch('#wxForm', '#wxInput', '#wxList');
+setupAlertForm();
+showView(location.hash.replace('#', '') || 'home');
+loadWeather(DEFAULT_PLACE);
+</script>
+</body>
+</html>
