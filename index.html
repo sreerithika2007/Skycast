@@ -977,6 +977,26 @@ setupAlertForm();
 showView(location.hash.replace('#', '') || 'home');
 loadWeather(DEFAULT_PLACE);
 </script>
+  <!-- Back to Top Button -->
+<button onclick="window.scrollTo({
+  top: 0,
+  behavior: 'smooth'
+})"
+style="
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #0284c7;
+  color: white;
+  border: none;
+  padding: 14px 18px;
+  border-radius: 50%;
+  font-size: 20px;
+  cursor: pointer;
+  z-index: 999;
+">
+  ↑
+</button>
 </body>
 </html>
 <!-- Contact Section -->
